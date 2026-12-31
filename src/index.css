@@ -295,21 +295,6 @@ a {
   font-weight: 700;
 }
 
-.save-box {
-  align-items: center;
-  justify-content: space-between;
-  flex-direction: row;
-}
-
-.save-val {
-  font-size: 1.2rem;
-}
-
-.save-input {
-  width: 76px !important;
-  text-align: center;
-}
-
 .subform, .stack {
   display: flex;
   flex-direction: column;

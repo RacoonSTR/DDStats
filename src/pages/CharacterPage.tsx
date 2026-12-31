@@ -126,14 +126,14 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
     setHpModal(null);
   };
 
-  const setNumAbility = (key: AbilityKey, field: 'value' | 'saveBonus', n: number) => {
+  const setAbilityValue = (key: AbilityKey, n: number) => {
     update((c) => ({
       ...c,
       abilities: {
         ...c.abilities,
         [key]: {
           ...c.abilities[key],
-          [field]: n,
+          value: n,
         },
       },
     }));
@@ -357,38 +357,13 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
                       value={ab.value}
                       min={1}
                       max={99}
-                      onChange={(n) => setNumAbility(key, 'value', n)}
+                      onChange={(n) => setAbilityValue(key, n)}
                     />
                   ) : (
                     <span className="ability-val">{ab.value}</span>
                   )}
                   <span className="mod-badge">{fmtSigned(abilityMod(ab.value))}</span>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>Спасброски</h2>
-        <div className="ability-grid">
-          {ABILITY_KEYS.map((key) => {
-            const ab = char.abilities[key];
-            return (
-              <div key={key} className="ability-box save-box">
-                <div className="ability-title">{ABILITY_LABELS[key]}</div>
-                {editing ? (
-                  <NumberField
-                    value={ab.saveBonus}
-                    min={-20}
-                    max={30}
-                    className="save-input"
-                    onChange={(n) => setNumAbility(key, 'saveBonus', n)}
-                  />
-                ) : (
-                  <strong className="save-val">{fmtSigned(ab.saveBonus)}</strong>
-                )}
               </div>
             );
           })}

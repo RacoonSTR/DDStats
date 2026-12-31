@@ -13,7 +13,6 @@ export const ABILITY_LABELS: Record<AbilityKey, string> = {
 
 export interface AbilityState {
   value: number;
-  saveBonus: number;
 }
 
 export interface WeaponDamage {
@@ -82,7 +81,7 @@ export function fmtSigned(n: number): string {
 
 export function createCharacter(name: string, hpMax = 10): Character {
   const abilities = Object.fromEntries(
-    ABILITY_KEYS.map((k) => [k, { value: 10, saveBonus: 0 }]),
+    ABILITY_KEYS.map((k) => [k, { value: 10 }]),
   ) as Record<AbilityKey, AbilityState>;
   return {
     id: uid(),
@@ -119,7 +118,6 @@ export function normalizeCharacter(raw: unknown): Character {
       k,
       {
         value: Math.trunc(toNum(rawAb[k]?.value, 10)),
-        saveBonus: toNum(rawAb[k]?.saveBonus, 0),
       },
     ]),
   ) as Record<AbilityKey, AbilityState>;
