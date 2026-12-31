@@ -34,6 +34,7 @@ export interface SkillEntry {
   id: string;
   name: string;
   bonus: number;
+  ability?: AbilityKey;
 }
 
 export interface FeatureEntry {
@@ -161,6 +162,7 @@ export function normalizeCharacter(raw: unknown): Character {
           id: typeof s.id === 'string' ? s.id : uid(),
           name: String(s.name ?? ''),
           bonus: toNum(s.bonus, 0),
+          ...(ABILITY_KEYS.includes(s.ability as AbilityKey) ? { ability: s.ability as AbilityKey } : {}),
         }))
         .filter((s) => s.name)
     : [];

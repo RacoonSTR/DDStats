@@ -49,6 +49,9 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
 
   const [skillName, setSkillName] = useState('');
   const [skillBonus, setSkillBonus] = useState('0');
+  const [skillAbility, setSkillAbility] = useState<AbilityKey | ''>('');
+  const [dragItemId, setDragItemId] = useState<string | null>(null);
+  const [featuresOpen, setFeaturesOpen] = useState(true);
 
   const [featName, setFeatName] = useState('');
   const [featDesc, setFeatDesc] = useState('');
@@ -169,6 +172,20 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
     setItemBonus('0');
   };
 
+  const moveItem = (targetId: string) => {
+    if (!dragItemId || dragItemId === targetId) return;
+    update((c) => {
+      const from = c.items.findIndex((it) => it.id === dragItemId);
+      const to = c.items.findIndex((it) => it.id === targetId);
+      if (from < 0 || to < 0) return c;
+      const next = [...c.items];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return { ...c, items: next };
+    });
+    setDragItemId(null);
+  };
+
   const updateItem = (itemId: string, patch: Partial<Item>) => {
     update((c) => ({
       ...c,
@@ -181,10 +198,19 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
     if (!skillName.trim()) return;
     update((c) => ({
       ...c,
-      skills: [...c.skills, { id: uid(), name: skillName.trim(), bonus: Math.round(Number(skillBonus) || 0) }],
+      skills: [
+        ...c.skills,
+        {
+          id: uid(),
+          name: skillName.trim(),
+          bonus: Math.round(Number(skillBonus) || 0),
+          ...(skillAbility ? { ability: skillAbility } : {}),
+        },
+      ],
     }));
     setSkillName('');
     setSkillBonus('0');
+    setSkillAbility('');
   };
 
   const addFeature = (e: React.FormEvent) => {
@@ -483,7 +509,26 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
         ) : (
           <ul className="plain-list">
             {char.items.map((it) => (
-              <li key={it.id} className="subcard">
+              <li
+                key={it.id}
+                className="subcard item-row"
+                draggable
+                onDragStart={(e) => {
+                  setDragItemId(it.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  moveItem(it.id);
+                }}
+                onDragEnd={() => setDragItemId(null)}
+              >
+                <span className="drag-handle" title="Перетащить">⠿</span>
+                <div className="item-body">
                 {editing ? (
                   <div className="stack">
                     <div className="row">
@@ -582,6 +627,7 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
                     {it.note && <p className="muted item-note">{it.note}</p>}
                   </>
                 )}
+                </div>
               </li>
             ))}
           </ul>
@@ -591,13 +637,25 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
       <section className="card">
         <h2>Умения</h2>
         {editing && (
-          <form onSubmit={addSkill} className="row">
+          <form onSubmit={addSkill} className="row wrap">
             <input
               type="text"
               placeholder="Например, Верховая езда"
               value={skillName}
               onChange={(e) => setSkillName(e.target.value)}
             />
+            <select
+              value={skillAbility}
+              onChange={(e) => setSkillAbility(e.target.value as AbilityKey | '')}
+              aria-label="Характеристика умения"
+            >
+              <option value="">Без характеристики</option>
+              {ABILITY_KEYS.map((k) => (
+                <option key={k} value={k}>
+                  {ABILITY_LABELS[k]}
+                </option>
+              ))}
+            </select>
             <input
               type="number"
               className="narrow"
@@ -613,32 +671,92 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
         {char.skills.length === 0 ? (
           <p className="muted">Умений нет.</p>
         ) : (
-          <div className="chips">
-            {char.skills.map((s) => (
-              <div key={s.id} className="chip">
-                <span>
-                  {s.name} <strong>{fmtSigned(s.bonus)}</strong>
-                </span>
-                {editing && (
-                  <button
-                    type="button"
-                    className="chip-del"
-                    onClick={() =>
-                      update((c) => ({ ...c, skills: c.skills.filter((x) => x.id !== s.id) }))
-                    }
-                    aria-label={`Удалить ${s.name}`}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            ))}
+          <div className="skill-groups">
+            {([...ABILITY_KEYS, 'none'] as const).map((groupKey) => {
+              const groupSkills = char.skills.filter((s) => (s.ability ?? 'none') === groupKey);
+              if (groupSkills.length === 0 && !editing) return null;
+              const label = groupKey === 'none' ? 'Без характеристики' : ABILITY_LABELS[groupKey];
+              return (
+                <div key={groupKey} className="skill-group">
+                  <div className="skill-group-title">
+                    {label}
+                    {groupKey !== 'none' && (
+                      <span className="mod-badge">
+                        {fmtSigned(abilityMod(char.abilities[groupKey].value))}
+                      </span>
+                    )}
+                  </div>
+                  <div className="skill-col">
+                    {groupSkills.length === 0 ? (
+                      <p className="muted small-text">Нет умений</p>
+                    ) : (
+                      groupSkills.map((s) => (
+                        <div key={s.id} className="chip">
+                          <span>
+                            {s.name} <strong>{fmtSigned(s.bonus)}</strong>
+                          </span>
+                          {editing && (
+                            <>
+                              <select
+                                className="chip-ability"
+                                value={s.ability ?? ''}
+                                onChange={(e) =>
+                                  update((c) => ({
+                                    ...c,
+                                    skills: c.skills.map((x) =>
+                                      x.id === s.id
+                                        ? {
+                                            ...x,
+                                            ability: (e.target.value || undefined) as AbilityKey | undefined,
+                                          }
+                                        : x,
+                                    ),
+                                  }))
+                                }
+                                aria-label={`Характеристика ${s.name}`}
+                              >
+                                <option value="">—</option>
+                                {ABILITY_KEYS.map((k) => (
+                                  <option key={k} value={k}>
+                                    {ABILITY_LABELS[k]}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="chip-del"
+                                onClick={() =>
+                                  update((c) => ({ ...c, skills: c.skills.filter((x) => x.id !== s.id) }))
+                                }
+                                aria-label={`Удалить ${s.name}`}
+                              >
+                                ✕
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
 
       <section className="card">
-        <h2>Навыки</h2>
+        <button
+          type="button"
+          className="collapse-header"
+          onClick={() => setFeaturesOpen((v) => !v)}
+          aria-expanded={featuresOpen}
+        >
+          <h2>Навыки</h2>
+          <span className="muted">{featuresOpen ? '▾' : '▸'}</span>
+        </button>
+        {featuresOpen && (
+          <>
         {editing && (
           <form onSubmit={addFeature} className="subform">
             <input
@@ -705,6 +823,8 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
               </div>
             ))}
           </div>
+        )}
+          </>
         )}
       </section>
 
