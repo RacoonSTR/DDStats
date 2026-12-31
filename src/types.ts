@@ -42,6 +42,14 @@ export interface FeatureEntry {
   description: string;
 }
 
+export interface AttackVariant {
+  id: string;
+  name: string;
+  attackBonus: string;
+  damage: string;
+  note: string;
+}
+
 export interface HpLogEntry {
   id: string;
   delta: number;
@@ -55,6 +63,7 @@ export interface Character {
   name: string;
   charClass: string;
   level: number;
+  ac: number;
   notes: string;
   hpCurrent: number;
   hpMax: number;
@@ -63,6 +72,7 @@ export interface Character {
   items: Item[];
   skills: SkillEntry[];
   features: FeatureEntry[];
+  attacks: AttackVariant[];
 }
 
 export function uid(): string {
@@ -88,6 +98,7 @@ export function createCharacter(name: string, hpMax = 10): Character {
     name: name.trim(),
     charClass: '',
     level: 1,
+    ac: 10,
     notes: '',
     hpCurrent: hpMax,
     hpMax,
@@ -96,6 +107,7 @@ export function createCharacter(name: string, hpMax = 10): Character {
     items: [],
     skills: [],
     features: [],
+    attacks: [],
   };
 }
 
@@ -164,6 +176,19 @@ export function normalizeCharacter(raw: unknown): Character {
         .filter((f) => f.name)
     : [];
 
+  const attacks: AttackVariant[] = Array.isArray(r.attacks)
+    ? r.attacks
+        .filter((a): a is Record<string, unknown> => !!a && typeof a === 'object')
+        .map((a) => ({
+          id: typeof a.id === 'string' ? a.id : uid(),
+          name: String(a.name ?? ''),
+          attackBonus: String(a.attackBonus ?? ''),
+          damage: String(a.damage ?? ''),
+          note: String(a.note ?? ''),
+        }))
+        .filter((a) => a.name)
+    : [];
+
   const hpMax = Math.max(1, Math.trunc(toNum(r.hpMax, 10)));
   const hpCurrent = Math.min(hpMax, Math.max(0, Math.trunc(toNum(r.hpCurrent, hpMax))));
 
@@ -184,6 +209,7 @@ export function normalizeCharacter(raw: unknown): Character {
     name: r.name.trim(),
     charClass: String(r.charClass ?? ''),
     level: Math.max(1, Math.trunc(toNum(r.level, 1))),
+    ac: Math.trunc(toNum(r.ac, 10)),
     notes: String(r.notes ?? ''),
     hpCurrent,
     hpMax,
@@ -192,5 +218,6 @@ export function normalizeCharacter(raw: unknown): Character {
     items,
     skills,
     features,
+    attacks,
   };
 }

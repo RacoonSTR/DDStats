@@ -53,6 +53,11 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
   const [featName, setFeatName] = useState('');
   const [featDesc, setFeatDesc] = useState('');
 
+  const [atkName, setAtkName] = useState('');
+  const [atkBonus, setAtkBonus] = useState('');
+  const [atkDamage, setAtkDamage] = useState('');
+  const [atkNote, setAtkNote] = useState('');
+
   const charId = char?.id;
   useEffect(() => {
     setNameDraft(char?.name ?? '');
@@ -193,6 +198,22 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
     setFeatDesc('');
   };
 
+  const addAttack = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!atkName.trim()) return;
+    update((c) => ({
+      ...c,
+      attacks: [
+        ...c.attacks,
+        { id: uid(), name: atkName.trim(), attackBonus: atkBonus.trim(), damage: atkDamage.trim(), note: atkNote.trim() },
+      ],
+    }));
+    setAtkName('');
+    setAtkBonus('');
+    setAtkDamage('');
+    setAtkNote('');
+  };
+
   return (
     <div className="page">
       <div className="topbar">
@@ -224,30 +245,48 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
           <h1>{char.name}</h1>
         )}
         {editing ? (
-          <div className="row">
-            <input
-              type="text"
-              placeholder="Класс"
-              value={char.charClass}
-              onChange={(e) => update((c) => ({ ...c, charClass: e.target.value }))}
-            />
-            <label className="inline-label">
-              Ур.
+          <>
+            <div className="row">
               <input
-                type="number"
-                min={1}
-                value={char.level}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  if (v >= 1) update((c) => ({ ...c, level: Math.min(20, Math.round(v)) }));
-                }}
+                type="text"
+                placeholder="Класс"
+                value={char.charClass}
+                onChange={(e) => update((c) => ({ ...c, charClass: e.target.value }))}
               />
-            </label>
-          </div>
+              <label className="inline-label">
+                Ур.
+                <input
+                  type="number"
+                  min={1}
+                  value={char.level}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (v >= 1) update((c) => ({ ...c, level: Math.min(20, Math.round(v)) }));
+                  }}
+                />
+              </label>
+            </div>
+            <div className="row">
+              <label className="inline-label">
+                КЗ
+                <input
+                  type="number"
+                  value={char.ac}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v)) update((c) => ({ ...c, ac: Math.round(v) }));
+                  }}
+                />
+              </label>
+            </div>
+          </>
         ) : (
-          <p className="muted">
-            {[char.charClass, `Уровень ${char.level}`].filter(Boolean).join(' · ')}
-          </p>
+          <>
+            <p className="muted">
+              {[char.charClass, `Уровень ${char.level}`].filter(Boolean).join(' · ')}
+            </p>
+            <p className="muted">Класс защиты: {char.ac}</p>
+          </>
         )}
       </div>
 
@@ -661,6 +700,120 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
                   <>
                     <h3>{f.name}</h3>
                     {f.description && <p className="feat-desc">{f.description}</p>}
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Варианты атак</h2>
+        {editing && (
+          <form onSubmit={addAttack} className="subform">
+            <div className="row wrap">
+              <input
+                type="text"
+                placeholder="Название (например, Катана двуручно)"
+                value={atkName}
+                onChange={(e) => setAtkName(e.target.value)}
+              />
+              <input
+                type="text"
+                placeholder="Бонус (например, +12+7)"
+                value={atkBonus}
+                onChange={(e) => setAtkBonus(e.target.value)}
+              />
+              <input
+                type="text"
+                placeholder="Урон (например, 1д10+6)"
+                value={atkDamage}
+                onChange={(e) => setAtkDamage(e.target.value)}
+              />
+            </div>
+            <input
+              type="text"
+              placeholder="Заметка (необязательно)"
+              value={atkNote}
+              onChange={(e) => setAtkNote(e.target.value)}
+            />
+            <button type="submit" className="primary" disabled={!atkName.trim()}>
+              Добавить вариант атаки
+            </button>
+          </form>
+        )}
+        {char.attacks.length === 0 ? (
+          <p className="muted">Вариантов атак нет.</p>
+        ) : (
+          <div className="features-grid">
+            {char.attacks.map((a) => (
+              <div key={a.id} className="subcard">
+                {editing ? (
+                  <div className="stack">
+                    <div className="row">
+                      <input
+                        type="text"
+                        value={a.name}
+                        onChange={(e) =>
+                          update((c) => ({
+                            ...c,
+                            attacks: c.attacks.map((x) => (x.id === a.id ? { ...x, name: e.target.value } : x)),
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="danger small"
+                        onClick={() => update((c) => ({ ...c, attacks: c.attacks.filter((x) => x.id !== a.id) }))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div className="row">
+                      <input
+                        type="text"
+                        placeholder="Бонус атаки"
+                        value={a.attackBonus}
+                        onChange={(e) =>
+                          update((c) => ({
+                            ...c,
+                            attacks: c.attacks.map((x) => (x.id === a.id ? { ...x, attackBonus: e.target.value } : x)),
+                          }))
+                        }
+                      />
+                      <input
+                        type="text"
+                        placeholder="Урон"
+                        value={a.damage}
+                        onChange={(e) =>
+                          update((c) => ({
+                            ...c,
+                            attacks: c.attacks.map((x) => (x.id === a.id ? { ...x, damage: e.target.value } : x)),
+                          }))
+                        }
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Заметка"
+                      value={a.note}
+                      onChange={(e) =>
+                        update((c) => ({
+                          ...c,
+                          attacks: c.attacks.map((x) => (x.id === a.id ? { ...x, note: e.target.value } : x)),
+                        }))
+                      }
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <h3>{a.name}</h3>
+                    <p>
+                      {a.attackBonus && <strong>Атака: {a.attackBonus} </strong>}
+                      {a.damage && <span>Урон: {a.damage}</span>}
+                    </p>
+                    {a.note && <p className="feat-desc">{a.note}</p>}
                   </>
                 )}
               </div>
