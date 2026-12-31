@@ -340,7 +340,7 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
           <button type="button" className="danger grow" onClick={() => openHpModal('damage')}>
             Урон
           </button>
-          <button type="button" className="primary grow" onClick={() => openHpModal('heal')}>
+          <button type="button" className="heal grow" onClick={() => openHpModal('heal')}>
             Хил
           </button>
         </div>
