@@ -393,20 +393,19 @@ a {
   gap: 6px;
 }
 
-.drag-handle {
-  cursor: grab;
-  color: var(--muted);
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-  padding: 8px 10px;
-  margin: -6px 0;
-  font-size: 1.2rem;
+.item-move-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
-.item-row.dragging {
-  opacity: 0.65;
-  outline: 1px solid var(--accent);
+.item-move-btn {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
+  font-size: 0.7rem;
+  line-height: 1;
 }
 
 .collapse-header {

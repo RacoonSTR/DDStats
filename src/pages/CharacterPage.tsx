@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ABILITY_KEYS,
@@ -50,7 +50,6 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
   const [skillName, setSkillName] = useState('');
   const [skillBonus, setSkillBonus] = useState('0');
   const [skillAbility, setSkillAbility] = useState<AbilityKey | ''>('');
-  const [dragItemId, setDragItemId] = useState<string | null>(null);
   const [featuresOpen, setFeaturesOpen] = useState(true);
 
   const [featName, setFeatName] = useState('');
@@ -172,23 +171,16 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
     setItemBonus('0');
   };
 
-  const dragIdRef = useRef<string | null>(null);
-
-  const moveItemTo = (activeId: string, targetId: string, after: boolean) => {
-    if (activeId === targetId) return;
+  const moveItemBy = (itemId: string, delta: number) => {
     update((c) => {
-      const next = c.items.filter((it) => it.id !== activeId);
-      const targetIdx = next.findIndex((it) => it.id === targetId);
-      if (targetIdx < 0 || next.length === c.items.length) return c;
-      const moved = c.items.find((it) => it.id === activeId)!;
-      next.splice(targetIdx + (after ? 1 : 0), 0, moved);
+      const from = c.items.findIndex((it) => it.id === itemId);
+      const to = from + delta;
+      if (from < 0 || to < 0 || to >= c.items.length) return c;
+      const next = [...c.items];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
       return { ...c, items: next };
     });
-  };
-
-  const endDrag = () => {
-    dragIdRef.current = null;
-    setDragItemId(null);
   };
 
   const updateItem = (itemId: string, patch: Partial<Item>) => {
@@ -513,36 +505,28 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
           <p className="muted">Предметов нет.</p>
         ) : (
           <ul className="plain-list">
-            {char.items.map((it) => (
-              <li
-                key={it.id}
-                data-item-id={it.id}
-                className={`subcard item-row${dragItemId === it.id ? ' dragging' : ''}`}
-              >
-                <span
-                  className="drag-handle"
-                  title="Перетащить"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    dragIdRef.current = it.id;
-                    setDragItemId(it.id);
-                  }}
-                  onPointerMove={(e) => {
-                    const activeId = dragIdRef.current;
-                    if (!activeId) return;
-                    const el = document.elementFromPoint(e.clientX, e.clientY);
-                    const row = el?.closest('[data-item-id]') as HTMLElement | null;
-                    const targetId = row?.dataset.itemId;
-                    if (!row || !targetId || targetId === activeId) return;
-                    const rect = row.getBoundingClientRect();
-                    moveItemTo(activeId, targetId, e.clientY > rect.top + rect.height / 2);
-                  }}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
-                >
-                  ⠿
-                </span>
+            {char.items.map((it, idx) => (
+              <li key={it.id} className="subcard item-row">
+                <div className="item-move-btns">
+                  <button
+                    type="button"
+                    className="item-move-btn"
+                    disabled={idx === 0}
+                    onClick={() => moveItemBy(it.id, -1)}
+                    aria-label={`Поднять ${it.name}`}
+                  >
+                    ▲
+                  </button>
+                  <button
+                    type="button"
+                    className="item-move-btn"
+                    disabled={idx === char.items.length - 1}
+                    onClick={() => moveItemBy(it.id, 1)}
+                    aria-label={`Опустить ${it.name}`}
+                  >
+                    ▼
+                  </button>
+                </div>
                 <div className="item-body">
                 {editing ? (
                   <div className="stack">
