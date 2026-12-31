@@ -4,6 +4,7 @@ import { Character } from './types';
 import { loadCharacters, saveCharacters } from './storage';
 import { ListPage } from './pages/ListPage';
 import { CharacterPage } from './pages/CharacterPage';
+import { PwaBanners } from './components/PwaBanners';
 
 export default function App() {
   const [characters, setCharacters] = useState<Character[]>(() => loadCharacters());
@@ -29,7 +30,9 @@ export default function App() {
   };
 
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
+    <>
+      <PwaBanners />
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
         <Route
           path="/"
@@ -54,6 +57,7 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </BrowserRouter>
+      </BrowserRouter>
+    </>
   );
 }
