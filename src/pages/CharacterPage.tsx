@@ -1,0 +1,798 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ABILITY_KEYS,
+  ABILITY_LABELS,
+  AbilityKey,
+  Character,
+  Item,
+  abilityMod,
+  fmtSigned,
+  uid,
+} from '../types';
+import { downloadCharacterJson } from '../storage';
+import { NumberField } from '../components/NumberField';
+
+interface Props {
+  characters: Character[];
+  onUpdate: (id: string, updater: (c: Character) => Character) => void;
+  onDelete: (id: string) => void;
+}
+
+const DICE = [4, 6, 8, 10, 12, 20];
+
+function formatDamage(count: number, die: number, bonus: number): string {
+  const suffix = bonus > 0 ? `+${bonus}` : bonus < 0 ? `${bonus}` : '';
+  return `${count}d${die}${suffix}`;
+}
+
+export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
+  const params = useParams<{ name: string }>();
+  const routeName = params.name ?? '';
+  const char = characters.find((c) => c.name === routeName);
+  const navigate = useNavigate();
+
+  const [editing, setEditing] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
+  const [hpModal, setHpModal] = useState<'damage' | 'heal' | null>(null);
+  const [hpAmount, setHpAmount] = useState(1);
+  const [hpReason, setHpReason] = useState('');
+  const [logPage, setLogPage] = useState(0);
+
+  const [itemName, setItemName] = useState('');
+  const [itemQty, setItemQty] = useState('1');
+  const [itemNote, setItemNote] = useState('');
+  const [itemWeapon, setItemWeapon] = useState(false);
+  const [itemDiceCount, setItemDiceCount] = useState('1');
+  const [itemDie, setItemDie] = useState(8);
+  const [itemBonus, setItemBonus] = useState('0');
+
+  const [skillName, setSkillName] = useState('');
+  const [skillBonus, setSkillBonus] = useState('0');
+
+  const [featName, setFeatName] = useState('');
+  const [featDesc, setFeatDesc] = useState('');
+
+  const charId = char?.id;
+  useEffect(() => {
+    setNameDraft(char?.name ?? '');
+    setEditing(false);
+  }, [charId]);
+
+  if (!char) {
+    return (
+      <div className="page">
+        <p>Персонаж «{routeName}» не найден.</p>
+        <Link to="/">← К списку персонажей</Link>
+      </div>
+    );
+  }
+
+  const update = (updater: (c: Character) => Character) => onUpdate(char.id, updater);
+
+  const commitName = () => {
+    const trimmed = nameDraft.trim();
+    if (!trimmed || trimmed === char.name) {
+      setNameDraft(char.name);
+      return;
+    }
+    const taken = characters.some(
+      (c) => c.id !== char.id && c.name.toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (taken) {
+      window.alert('Персонаж с таким именем уже существует');
+      setNameDraft(char.name);
+      return;
+    }
+    update((c) => ({ ...c, name: trimmed }));
+    navigate(`/person/${encodeURIComponent(trimmed)}`, { replace: true });
+  };
+
+  useEffect(() => {
+    if (!hpModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHpModal(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hpModal]);
+
+  const openHpModal = (mode: 'damage' | 'heal') => {
+    setHpAmount(1);
+    setHpReason('');
+    setHpModal(mode);
+  };
+
+  const applyHp = (sign: 1 | -1) => {
+    const amount = Math.abs(Math.round(hpAmount));
+    if (!amount || !Number.isFinite(amount)) return;
+    const next = Math.min(char.hpMax, Math.max(0, char.hpCurrent + sign * amount));
+    const realDelta = next - char.hpCurrent;
+    if (realDelta !== 0) {
+      const entry = {
+        id: uid(),
+        delta: realDelta,
+        after: next,
+        comment: hpReason.trim(),
+        time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+      };
+      update((c) => ({
+        ...c,
+        hpCurrent: next,
+        hpLog: [entry, ...c.hpLog],
+      }));
+    }
+    setLogPage(0);
+    setHpModal(null);
+  };
+
+  const setNumAbility = (key: AbilityKey, field: 'value' | 'saveBonus', n: number) => {
+    update((c) => ({
+      ...c,
+      abilities: {
+        ...c.abilities,
+        [key]: {
+          ...c.abilities[key],
+          [field]: n,
+        },
+      },
+    }));
+  };
+
+  const addItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!itemName.trim()) return;
+    const item: Item = {
+      id: uid(),
+      name: itemName.trim(),
+      quantity: Math.max(1, Math.round(Number(itemQty) || 1)),
+      note: itemNote.trim(),
+      isWeapon: itemWeapon,
+      damage: {
+        count: Math.max(1, Math.round(Number(itemDiceCount) || 1)),
+        die: itemDie,
+        bonus: Math.round(Number(itemBonus) || 0),
+      },
+    };
+    update((c) => ({ ...c, items: [...c.items, item] }));
+    setItemName('');
+    setItemQty('1');
+    setItemNote('');
+    setItemWeapon(false);
+    setItemDiceCount('1');
+    setItemDie(8);
+    setItemBonus('0');
+  };
+
+  const updateItem = (itemId: string, patch: Partial<Item>) => {
+    update((c) => ({
+      ...c,
+      items: c.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)),
+    }));
+  };
+
+  const addSkill = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!skillName.trim()) return;
+    update((c) => ({
+      ...c,
+      skills: [...c.skills, { id: uid(), name: skillName.trim(), bonus: Math.round(Number(skillBonus) || 0) }],
+    }));
+    setSkillName('');
+    setSkillBonus('0');
+  };
+
+  const addFeature = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!featName.trim()) return;
+    update((c) => ({
+      ...c,
+      features: [...c.features, { id: uid(), name: featName.trim(), description: featDesc.trim() }],
+    }));
+    setFeatName('');
+    setFeatDesc('');
+  };
+
+  return (
+    <div className="page">
+      <div className="topbar">
+        <Link to="/">← К списку</Link>
+        <button
+          type="button"
+          className={editing ? 'warn' : ''}
+          onClick={() => {
+            if (editing) commitName();
+            setEditing((v) => !v);
+          }}
+        >
+          {editing ? 'Редактирование: вкл' : 'Редактирование: выкл'}
+        </button>
+      </div>
+
+      <div className="card">
+        {editing ? (
+          <input
+            className="name-input"
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
+          />
+        ) : (
+          <h1>{char.name}</h1>
+        )}
+        {editing ? (
+          <div className="row">
+            <input
+              type="text"
+              placeholder="Класс"
+              value={char.charClass}
+              onChange={(e) => update((c) => ({ ...c, charClass: e.target.value }))}
+            />
+            <label className="inline-label">
+              Ур.
+              <input
+                type="number"
+                min={1}
+                value={char.level}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (v >= 1) update((c) => ({ ...c, level: Math.min(20, Math.round(v)) }));
+                }}
+              />
+            </label>
+          </div>
+        ) : (
+          <p className="muted">
+            {[char.charClass, `Уровень ${char.level}`].filter(Boolean).join(' · ')}
+          </p>
+        )}
+      </div>
+
+      <section className="card">
+        <h2>Хиты</h2>
+        <div className="hp-big">
+          <span className="hp-current">{char.hpCurrent}</span>
+          <span className="hp-sep">/</span>
+          {editing ? (
+            <input
+              type="number"
+              min={1}
+              value={char.hpMax}
+              onChange={(e) => {
+                const v = Math.max(1, Math.round(Number(e.target.value) || 1));
+                update((c) => ({ ...c, hpMax: v, hpCurrent: Math.min(c.hpCurrent, v) }));
+              }}
+            />
+          ) : (
+            <span>{char.hpMax}</span>
+          )}
+        </div>
+        <div className="row">
+          <button type="button" className="danger grow" onClick={() => openHpModal('damage')}>
+            Урон
+          </button>
+          <button type="button" className="primary grow" onClick={() => openHpModal('heal')}>
+            Хил
+          </button>
+        </div>
+
+        {char.hpLog.length > 0 && (() => {
+          const pageSize = 5;
+          const totalPages = Math.ceil(char.hpLog.length / pageSize);
+          const currentPage = Math.min(logPage, totalPages - 1);
+          const pageItems = char.hpLog.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+          return (
+            <div className="log">
+              <div className="row space-between">
+                <span className="muted">Лог здоровья</span>
+                {editing && (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => {
+                      if (window.confirm('Очистить весь лог здоровья?')) {
+                        update((c) => ({ ...c, hpLog: [] }));
+                        setLogPage(0);
+                      }
+                    }}
+                  >
+                    Очистить
+                  </button>
+                )}
+              </div>
+              <ul>
+                {pageItems.map((l) => (
+                  <li key={l.id}>
+                    <strong className={l.delta >= 0 ? 'pos' : 'neg'}>
+                      {l.delta >= 0 ? `+${l.delta}` : l.delta}
+                    </strong>
+                    <span className="muted"> → {l.after}</span>
+                    {l.comment && <span> · {l.comment}</span>}
+                    <span className="muted small-text"> · {l.time}</span>
+                  </li>
+                ))}
+              </ul>
+              {totalPages > 1 && (
+                <div className="row space-between log-pager">
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={currentPage === 0}
+                    onClick={() => setLogPage(currentPage - 1)}
+                  >
+                    ← Новее
+                  </button>
+                  <span className="muted small-text">
+                    {currentPage + 1} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={currentPage >= totalPages - 1}
+                    onClick={() => setLogPage(currentPage + 1)}
+                  >
+                    Старше →
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </section>
+
+      <section className="card">
+        <h2>Характеристики</h2>
+        <div className="ability-grid">
+          {ABILITY_KEYS.map((key) => {
+            const ab = char.abilities[key];
+            return (
+              <div key={key} className="ability-box">
+                <div className="ability-title">{ABILITY_LABELS[key]}</div>
+                <div className="ability-main">
+                  {editing ? (
+                    <NumberField
+                      value={ab.value}
+                      min={1}
+                      max={99}
+                      onChange={(n) => setNumAbility(key, 'value', n)}
+                    />
+                  ) : (
+                    <span className="ability-val">{ab.value}</span>
+                  )}
+                  <span className="mod-badge">{fmtSigned(abilityMod(ab.value))}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Спасброски</h2>
+        <div className="ability-grid">
+          {ABILITY_KEYS.map((key) => {
+            const ab = char.abilities[key];
+            return (
+              <div key={key} className="ability-box save-box">
+                <div className="ability-title">{ABILITY_LABELS[key]}</div>
+                {editing ? (
+                  <NumberField
+                    value={ab.saveBonus}
+                    min={-20}
+                    max={30}
+                    className="save-input"
+                    onChange={(n) => setNumAbility(key, 'saveBonus', n)}
+                  />
+                ) : (
+                  <strong className="save-val">{fmtSigned(ab.saveBonus)}</strong>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Вещи</h2>
+        {editing && (
+          <form onSubmit={addItem} className="subform">
+            <input
+              type="text"
+              placeholder="Название вещи"
+              value={itemName}
+              onChange={(e) => setItemName(e.target.value)}
+            />
+            <div className="row">
+              <label className="inline-label">
+                Кол-во
+                <input
+                  type="number"
+                  min={1}
+                  value={itemQty}
+                  onChange={(e) => setItemQty(e.target.value)}
+                />
+              </label>
+              <label className="inline-label">
+                <input
+                  type="checkbox"
+                  checked={itemWeapon}
+                  onChange={(e) => setItemWeapon(e.target.checked)}
+                />
+                Оружие
+              </label>
+            </div>
+            {itemWeapon && (
+              <div className="row wrap">
+                <input
+                  type="number"
+                  min={1}
+                  className="narrow"
+                  value={itemDiceCount}
+                  onChange={(e) => setItemDiceCount(e.target.value)}
+                  aria-label="Количество кубов"
+                />
+                <select value={itemDie} onChange={(e) => setItemDie(Number(e.target.value))}>
+                  {DICE.map((d) => (
+                    <option key={d} value={d}>
+                      d{d}
+                    </option>
+                  ))}
+                </select>
+                <label className="inline-label">
+                  Бонус
+                  <input
+                    type="number"
+                    className="narrow"
+                    value={itemBonus}
+                    onChange={(e) => setItemBonus(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+            <input
+              type="text"
+              placeholder="Заметка (необязательно)"
+              value={itemNote}
+              onChange={(e) => setItemNote(e.target.value)}
+            />
+            <button type="submit" className="primary" disabled={!itemName.trim()}>
+              Добавить вещь
+            </button>
+          </form>
+        )}
+
+        {char.items.length === 0 ? (
+          <p className="muted">Предметов нет.</p>
+        ) : (
+          <ul className="plain-list">
+            {char.items.map((it) => (
+              <li key={it.id} className="subcard">
+                {editing ? (
+                  <div className="stack">
+                    <div className="row">
+                      <input
+                        type="text"
+                        value={it.name}
+                        onChange={(e) => updateItem(it.id, { name: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="danger small"
+                        onClick={() => update((c) => ({ ...c, items: c.items.filter((x) => x.id !== it.id) }))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div className="row wrap">
+                      <label className="inline-label">
+                        Кол-во
+                        <input
+                          type="number"
+                          min={1}
+                          className="narrow"
+                          value={it.quantity}
+                          onChange={(e) =>
+                            updateItem(it.id, { quantity: Math.max(1, Math.round(Number(e.target.value) || 1)) })
+                          }
+                        />
+                      </label>
+                      <label className="inline-label">
+                        <input
+                          type="checkbox"
+                          checked={it.isWeapon}
+                          onChange={(e) => updateItem(it.id, { isWeapon: e.target.checked })}
+                        />
+                        Оружие
+                      </label>
+                    </div>
+                    {it.isWeapon && (
+                      <div className="row wrap">
+                        <input
+                          type="number"
+                          min={1}
+                          className="narrow"
+                          value={it.damage.count}
+                          onChange={(e) =>
+                            updateItem(it.id, {
+                              damage: { ...it.damage, count: Math.max(1, Math.round(Number(e.target.value) || 1)) },
+                            })
+                          }
+                        />
+                        <select
+                          value={it.damage.die}
+                          onChange={(e) => updateItem(it.id, { damage: { ...it.damage, die: Number(e.target.value) } })}
+                        >
+                          {DICE.map((d) => (
+                            <option key={d} value={d}>
+                              d{d}
+                            </option>
+                          ))}
+                        </select>
+                        <label className="inline-label">
+                          Бонус
+                          <input
+                            type="number"
+                            className="narrow"
+                            value={it.damage.bonus}
+                            onChange={(e) =>
+                              updateItem(it.id, {
+                                damage: { ...it.damage, bonus: Math.round(Number(e.target.value) || 0) },
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                    )}
+                    <input
+                      type="text"
+                      placeholder="Заметка"
+                      value={it.note}
+                      onChange={(e) => updateItem(it.id, { note: e.target.value })}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className="row space-between">
+                      <strong>
+                        {it.name} {it.quantity !== 1 ? `×${it.quantity}` : ''}
+                      </strong>
+                      {it.isWeapon && (
+                        <span className="badge">
+                          {formatDamage(it.damage.count, it.damage.die, it.damage.bonus)}
+                        </span>
+                      )}
+                    </div>
+                    {it.note && <p className="muted item-note">{it.note}</p>}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Умения</h2>
+        {editing && (
+          <form onSubmit={addSkill} className="row">
+            <input
+              type="text"
+              placeholder="Например, Верховая езда"
+              value={skillName}
+              onChange={(e) => setSkillName(e.target.value)}
+            />
+            <input
+              type="number"
+              className="narrow"
+              value={skillBonus}
+              onChange={(e) => setSkillBonus(e.target.value)}
+              aria-label="Бонус умения"
+            />
+            <button type="submit" className="primary" disabled={!skillName.trim()}>
+              +
+            </button>
+          </form>
+        )}
+        {char.skills.length === 0 ? (
+          <p className="muted">Умений нет.</p>
+        ) : (
+          <div className="chips">
+            {char.skills.map((s) => (
+              <div key={s.id} className="chip">
+                <span>
+                  {s.name} <strong>{fmtSigned(s.bonus)}</strong>
+                </span>
+                {editing && (
+                  <button
+                    type="button"
+                    className="chip-del"
+                    onClick={() =>
+                      update((c) => ({ ...c, skills: c.skills.filter((x) => x.id !== s.id) }))
+                    }
+                    aria-label={`Удалить ${s.name}`}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Навыки</h2>
+        {editing && (
+          <form onSubmit={addFeature} className="subform">
+            <input
+              type="text"
+              placeholder="Название навыка (например, Мощная атака)"
+              value={featName}
+              onChange={(e) => setFeatName(e.target.value)}
+            />
+            <textarea
+              rows={3}
+              placeholder="Описание"
+              value={featDesc}
+              onChange={(e) => setFeatDesc(e.target.value)}
+            />
+            <button type="submit" className="primary" disabled={!featName.trim()}>
+              Добавить навык
+            </button>
+          </form>
+        )}
+        {char.features.length === 0 ? (
+          <p className="muted">Навыков нет.</p>
+        ) : (
+          <div className="features-grid">
+            {char.features.map((f) => (
+              <div key={f.id} className="subcard">
+                {editing ? (
+                  <div className="stack">
+                    <div className="row">
+                      <input
+                        type="text"
+                        value={f.name}
+                        onChange={(e) =>
+                          update((c) => ({
+                            ...c,
+                            features: c.features.map((x) => (x.id === f.id ? { ...x, name: e.target.value } : x)),
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="danger small"
+                        onClick={() => update((c) => ({ ...c, features: c.features.filter((x) => x.id !== f.id) }))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={f.description}
+                      onChange={(e) =>
+                        update((c) => ({
+                          ...c,
+                          features: c.features.map((x) => (x.id === f.id ? { ...x, description: e.target.value } : x)),
+                        }))
+                      }
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <h3>{f.name}</h3>
+                    {f.description && <p className="feat-desc">{f.description}</p>}
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Заметки</h2>
+        <textarea
+          rows={4}
+          value={char.notes}
+          readOnly={!editing}
+          placeholder="Заметки о персонаже..."
+          onChange={(e) => update((c) => ({ ...c, notes: e.target.value }))}
+        />
+      </section>
+
+      <section className="card">
+        <h2>Экспорт и удаление</h2>
+        <div className="row wrap">
+          <button type="button" className="primary" onClick={() => downloadCharacterJson(char)}>
+            Экспорт JSON
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              if (window.confirm(`Удалить персонажа «${char.name}»?`)) {
+                onDelete(char.id);
+                navigate('/', { replace: true });
+              }
+            }}
+          >
+            Удалить персонажа
+          </button>
+        </div>
+      </section>
+
+      {hpModal && (
+        <div className="modal-backdrop" onClick={() => setHpModal(null)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()}>
+            <h2>{hpModal === 'damage' ? 'Получен урон' : 'Лечение'}</h2>
+            <label className="field-label">
+              Значение
+              <div className="row">
+                <button
+                  type="button"
+                  className="hp-step"
+                  aria-label="Уменьшить значение"
+                  onClick={() => setHpAmount((v) => Math.max(1, v - 1))}
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  className="hp-modal-input"
+                  value={Number.isNaN(hpAmount) ? '' : hpAmount}
+                  onChange={(e) => setHpAmount(e.target.value === '' ? Number.NaN : Number(e.target.value))}
+                  onBlur={() => {
+                    if (!Number.isFinite(hpAmount) || hpAmount < 1) setHpAmount(1);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyHp(hpModal === 'damage' ? -1 : 1);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="hp-step"
+                  aria-label="Увеличить значение"
+                  onClick={() => setHpAmount((v) => (Number.isFinite(v) ? v + 1 : 1))}
+                >
+                  +
+                </button>
+              </div>
+            </label>
+            <label className="field-label">
+              Причина (необязательное)
+              <input
+                type="text"
+                placeholder="необязательное"
+                value={hpReason}
+                onChange={(e) => setHpReason(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') applyHp(hpModal === 'damage' ? -1 : 1);
+                }}
+              />
+            </label>
+            <div className="row">
+              <button type="button" onClick={() => setHpModal(null)}>
+                Отмена
+              </button>
+              <button
+                type="button"
+                className={`grow ${hpModal === 'damage' ? 'danger' : 'primary'}`}
+                disabled={!Number.isFinite(hpAmount) || hpAmount < 1}
+                onClick={() => applyHp(hpModal === 'damage' ? -1 : 1)}
+              >
+                {hpModal === 'damage' ? 'Нанести урон' : 'Вылечить'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
