@@ -11,6 +11,6 @@ The agent gathers project and environment facts on its own (files, commands) and
 
 ## Project context
 
-- D&D-like character sheet app: React + TypeScript + Vite, `react-router-dom`, plain CSS (dark theme), `localStorage`.
+- D&D-like character sheet app: React + TypeScript + Vite, `react-router-dom`, plain CSS (Japanese washi paper / sumi ink / vermilion theme), `localStorage`.
 - Routes: `/` — character list and JSON import, `/person/{name}` — character sheet page and JSON export.
 - Commands: `npm run dev`, `npm run build`, `npm run preview`.

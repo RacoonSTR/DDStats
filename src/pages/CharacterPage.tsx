@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { downloadCharacterJson } from '../storage';
 import { NumberField } from '../components/NumberField';
+import { HankoSeal } from '../components/HankoSeal';
 
 interface Props {
   characters: Character[];
@@ -254,19 +255,22 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
       </div>
 
       <div className="card">
-        {editing ? (
-          <input
-            className="name-input"
-            value={nameDraft}
-            onChange={(e) => setNameDraft(e.target.value)}
-            onBlur={commitName}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            }}
-          />
-        ) : (
-          <h1>{char.name}</h1>
-        )}
+        <div className="title-with-seal">
+          {editing ? (
+            <input
+              className="name-input"
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={commitName}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              }}
+            />
+          ) : (
+            <h1>{char.name}</h1>
+          )}
+          <HankoSeal size={34} />
+        </div>
         {editing ? (
           <>
             <div className="row">

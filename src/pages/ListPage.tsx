@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Character, createCharacter, normalizeCharacter } from '../types';
+import { HankoSeal } from '../components/HankoSeal';
 
 interface Props {
   characters: Character[];
@@ -57,7 +58,10 @@ export function ListPage({ characters, onAdd, onReplace, onDelete }: Props) {
 
   return (
     <div className="page">
-      <h1>Персонажи</h1>
+      <div className="title-with-seal">
+        <h1>Персонажи</h1>
+        <HankoSeal size={40} />
+      </div>
 
       <form className="card" onSubmit={handleCreate}>
         <h2>Новый персонаж</h2>
