@@ -397,7 +397,16 @@ a {
   cursor: grab;
   color: var(--muted);
   user-select: none;
-  padding: 2px 0;
+  -webkit-user-select: none;
+  touch-action: none;
+  padding: 8px 10px;
+  margin: -6px 0;
+  font-size: 1.2rem;
+}
+
+.item-row.dragging {
+  opacity: 0.65;
+  outline: 1px solid var(--accent);
 }
 
 .collapse-header {

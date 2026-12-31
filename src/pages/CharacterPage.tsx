@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ABILITY_KEYS,
@@ -172,17 +172,22 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
     setItemBonus('0');
   };
 
-  const moveItem = (targetId: string) => {
-    if (!dragItemId || dragItemId === targetId) return;
+  const dragIdRef = useRef<string | null>(null);
+
+  const moveItemTo = (activeId: string, targetId: string, after: boolean) => {
+    if (activeId === targetId) return;
     update((c) => {
-      const from = c.items.findIndex((it) => it.id === dragItemId);
-      const to = c.items.findIndex((it) => it.id === targetId);
-      if (from < 0 || to < 0) return c;
-      const next = [...c.items];
-      const [moved] = next.splice(from, 1);
-      next.splice(to, 0, moved);
+      const next = c.items.filter((it) => it.id !== activeId);
+      const targetIdx = next.findIndex((it) => it.id === targetId);
+      if (targetIdx < 0 || next.length === c.items.length) return c;
+      const moved = c.items.find((it) => it.id === activeId)!;
+      next.splice(targetIdx + (after ? 1 : 0), 0, moved);
       return { ...c, items: next };
     });
+  };
+
+  const endDrag = () => {
+    dragIdRef.current = null;
     setDragItemId(null);
   };
 
@@ -511,23 +516,33 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
             {char.items.map((it) => (
               <li
                 key={it.id}
-                className="subcard item-row"
-                draggable
-                onDragStart={(e) => {
-                  setDragItemId(it.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  moveItem(it.id);
-                }}
-                onDragEnd={() => setDragItemId(null)}
+                data-item-id={it.id}
+                className={`subcard item-row${dragItemId === it.id ? ' dragging' : ''}`}
               >
-                <span className="drag-handle" title="Перетащить">⠿</span>
+                <span
+                  className="drag-handle"
+                  title="Перетащить"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    dragIdRef.current = it.id;
+                    setDragItemId(it.id);
+                  }}
+                  onPointerMove={(e) => {
+                    const activeId = dragIdRef.current;
+                    if (!activeId) return;
+                    const el = document.elementFromPoint(e.clientX, e.clientY);
+                    const row = el?.closest('[data-item-id]') as HTMLElement | null;
+                    const targetId = row?.dataset.itemId;
+                    if (!row || !targetId || targetId === activeId) return;
+                    const rect = row.getBoundingClientRect();
+                    moveItemTo(activeId, targetId, e.clientY > rect.top + rect.height / 2);
+                  }}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                >
+                  ⠿
+                </span>
                 <div className="item-body">
                 {editing ? (
                   <div className="stack">
