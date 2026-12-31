@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Character, createCharacter, normalizeCharacter } from '../types';
+import { getCharacterSlug } from '../slug';
 import { HankoSeal } from '../components/HankoSeal';
 
 interface Props {
@@ -127,7 +128,7 @@ export function ListPage({ characters, onAdd, onReplace, onDelete }: Props) {
         <ul className="char-list">
           {characters.map((c) => (
             <li key={c.id} className="card char-row">
-              <Link to={`/person/${encodeURIComponent(c.name)}`} className="char-link">
+              <Link to={`/person/${getCharacterSlug(c, characters)}`} className="char-link">
                 <strong>{c.name}</strong>
                 <span className="muted">
                   {[c.charClass, c.level ? `Ур. ${c.level}` : ''].filter(Boolean).join(' · ')}

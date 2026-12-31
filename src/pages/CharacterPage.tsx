@@ -11,6 +11,7 @@ import {
   uid,
 } from '../types';
 import { downloadCharacterJson } from '../storage';
+import { getCharacterSlug } from '../slug';
 import { NumberField } from '../components/NumberField';
 import { HankoSeal } from '../components/HankoSeal';
 
@@ -30,7 +31,7 @@ function formatDamage(count: number, die: number, bonus: number): string {
 export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
   const params = useParams<{ name: string }>();
   const routeName = params.name ?? '';
-  const char = characters.find((c) => c.name === routeName);
+  const char = characters.find((c) => getCharacterSlug(c, characters) === routeName);
   const navigate = useNavigate();
 
   const [editing, setEditing] = useState(false);
@@ -92,8 +93,12 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
       setNameDraft(char.name);
       return;
     }
-    update((c) => ({ ...c, name: trimmed }));
-    navigate(`/person/${encodeURIComponent(trimmed)}`, { replace: true });
+    const renamed = { ...char, name: trimmed };
+    update(() => renamed);
+    navigate(
+      `/person/${getCharacterSlug(renamed, characters.map((c) => (c.id === char.id ? renamed : c)))}`,
+      { replace: true },
+    );
   };
 
   useEffect(() => {
@@ -1034,7 +1039,7 @@ export function CharacterPage({ characters, onUpdate, onDelete }: Props) {
               </button>
               <button
                 type="button"
-                className={`grow ${hpModal === 'damage' ? 'danger' : 'primary'}`}
+                className={`grow ${hpModal === 'damage' ? 'danger' : 'heal'}`}
                 disabled={!Number.isFinite(hpAmount) || hpAmount < 1}
                 onClick={() => applyHp(hpModal === 'damage' ? -1 : 1)}
               >
